@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 
 import styles from '../styles/HideableTally.css'
 import Icon from './Icon'
-import { singleLetterLogoUrl } from '../util/assets'
+import Logo from './Logo'
 import { isTrustedEvent } from '../util/events'
 
 const HideableTally = ({
@@ -37,11 +37,7 @@ const HideableTally = ({
             <div className={styles.closingArrow}>
               <Icon type='closingCaret' />
             </div>
-            <img
-              className={styles.logoSingleLetter}
-              src={singleLetterLogoUrl()}
-              alt='Scite logo'
-            />
+            <Logo variant='letter' className={styles.logoSingleLetter} alt='Scite logo' />
           </div>
           )}
     </div>

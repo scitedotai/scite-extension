@@ -34,6 +34,15 @@ module.exports = {
           },
           'postcss-loader'
         ]
+      },
+      {
+        // Fonts are inlined as bare base64 and registered with the FontFace API (src/util/fonts.js),
+        // so no extension URL is exposed to the page.
+        test: /\.woff2$/,
+        type: 'asset/inline',
+        generator: {
+          dataUrl: content => content.toString('base64')
+        }
       }
     ]
   },

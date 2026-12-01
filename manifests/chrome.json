@@ -40,17 +40,6 @@
     "contextMenus",
     "storage"
   ],
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "fonts/*",
-        "images/*.svg"
-      ],
-      "matches": [
-        "<all_urls>"
-      ]
-    }
-  ],
   "host_permissions": [
     "https://api.scite.ai/*"
   ]

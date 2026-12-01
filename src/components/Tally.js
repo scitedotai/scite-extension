@@ -5,7 +5,7 @@ import Count from './Count'
 
 import styles from '../styles/Tally.css'
 import { redirectionHandler } from '../util/badgeRedirection'
-import { logoUrl } from '../util/assets'
+import Logo from './Logo'
 
 const RETRACTED_LEMMAS = ['retract', 'withdraw', 'remove']
 
@@ -121,11 +121,10 @@ const Tally = ({
   const TallyContent = () => (
     <>
       {(!horizontal && showLogo && !verticalCompact) && (
-        <img
+        <Logo
           className={classNames(styles.logo, {
             [styles.logoSmall]: small
           })}
-          src={logoUrl()}
           alt='Scite logo on extension'
         />
       )}

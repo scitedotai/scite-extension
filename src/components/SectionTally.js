@@ -9,7 +9,7 @@ import PieChart from './PieChart'
 import DonutChart from './DonutChart'
 import { generateChartDataFromSectionTally, CHART_TYPES } from '../util/sectionTally'
 import { redirectionHandler } from '../util/badgeRedirection'
-import { logoUrl } from '../util/assets'
+import Logo from './Logo'
 
 const SectionTally = ({
   source, campaign, autologin, rewardfulID,
@@ -68,11 +68,10 @@ const SectionTally = ({
       className={classes.sectionTallyContainer}
     >
       {(!horizontal && showLogo) && (
-        <img
+        <Logo
           className={classNames(styles.logo, {
             [styles.logoSmall]: small
           })}
-          src={logoUrl()}
           alt='Scite logo on extension'
         />
       )}

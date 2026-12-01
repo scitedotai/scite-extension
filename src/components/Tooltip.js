@@ -5,7 +5,7 @@ import Count from './Count'
 import SectionTallyCount from './SectionTallyCount'
 import styles from '../styles/Tooltip.css'
 import { allowRedirection, redirectionHandler } from '../util/badgeRedirection'
-import { logoUrl } from '../util/assets'
+import Logo from './Logo'
 
 const SectionTally = ({ className, tally }) => (
   <div className={classNames(styles.tally, className)}>
@@ -105,7 +105,7 @@ const Message = ({ className, allowRedirect }) => (
 
 const TooltipContent = ({ tally, notices, showTotal, sciteBaseUrl, allowRedirect }) => (
   <div className={styles.tooltipContent}>
-    <img className={styles.logo} src={logoUrl()} alt='Scite logo on extension' />
+    <Logo className={styles.logo} alt='Scite logo on extension' />
     <span className={styles.slogan}>Smart Citations</span>
 
     <Tally tally={tally} notices={notices} showTotal={showTotal} />
@@ -116,7 +116,7 @@ const TooltipContent = ({ tally, notices, showTotal, sciteBaseUrl, allowRedirect
 
 const SectionTallyTooltipContent = ({ tally, sciteBaseUrl, allowRedirect }) => (
   <div>
-    <img className={styles.logo} src={logoUrl()} alt='Scite logo on extension' />
+    <Logo className={styles.logo} alt='Scite logo on extension' />
     <span className={styles.slogan}>Cited in Sections</span>
     <SectionTally tally={tally} />
     {tally && allowRedirect && <a className={styles.button} href={`${sciteBaseUrl}/reports/${tally.doi}`} target='_blank' rel='noopener noreferrer'>View Citations</a>}

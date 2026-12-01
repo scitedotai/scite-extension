@@ -16,11 +16,10 @@
 }
 
 /*
- * NOTE: the scite-icons and IBM Plex Sans @font-face rules are NOT declared here.
- * They are injected at runtime by src/util/fonts.js using runtime.getURL(), so
- * each browser references its own resource scheme (chrome-extension://,
- * moz-extension://, safari-web-extension://). Hardcoding a scheme in CSS makes the
- * other browsers treat the URL as a remote origin and trip the host page's
- * font-src CSP. The standalone badge loads these fonts from the CDN/Google Fonts
- * via styles/typography.css instead.
+ * NOTE: the scite-icons and IBM Plex Sans fonts are NOT declared here.
+ * src/util/fonts.js registers them from bundled bytes with the FontFace API, so no
+ * extension URL (which in Firefox carries the per-install moz-extension:// UUID)
+ * is ever written into the page, and the host page's font-src CSP doesn't apply.
+ * The standalone badge loads these fonts from the CDN/Google Fonts via
+ * styles/typography.css instead.
  */
