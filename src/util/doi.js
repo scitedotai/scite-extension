@@ -1,6 +1,7 @@
-// Crossref's recommended DOI pattern, plus the <>[]#+ that older SICI-style DOIs use.
+// Crossref's recommended DOI pattern, plus the <>[]#+& that older SICI-style and Wiley DOIs use
+// (e.g. 10.1207/s15327663jcp1401&2_10). Safe because the DOI only ever lands in data-doi.
 // Anchored, so quotes, whitespace and anything else outside the set rejects the value.
-const DOI_PATTERN = /^10\.\d{4,9}\/[-._;()/:a-z0-9<>[\]#+]+$/i
+const DOI_PATTERN = /^10\.\d{4,9}\/[-._;()/:a-z0-9<>[\]#+&]+$/i
 const MAX_DOI_LENGTH = 300
 
 /**

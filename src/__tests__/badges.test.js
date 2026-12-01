@@ -34,7 +34,8 @@ describe('normalizeDOI', () => {
     ['10.1038/nature12373', '10.1038/nature12373'],
     ['  10.1016/J.CELL.2009.01.042 ', '10.1016/j.cell.2009.01.042'],
     ['10.1002/(SICI)1097-4636(199603)31:3<321::AID-JBM4>3.0.CO;2-N', '10.1002/(sici)1097-4636(199603)31:3<321::aid-jbm4>3.0.co;2-n'],
-    ['10.48550/arXiv.2301.00001', '10.48550/arxiv.2301.00001']
+    ['10.48550/arXiv.2301.00001', '10.48550/arxiv.2301.00001'],
+    ['10.1207/s15327663jcp1401&2_10', '10.1207/s15327663jcp1401&2_10']
   ])('accepts %s', (doi, expected) => {
     expect(normalizeDOI(doi)).toBe(expected)
   })
@@ -61,7 +62,9 @@ describe('hostMatches', () => {
     expect(hostMatches('wikipedia.org', 'wikipedia.org')).toBe(true)
     expect(hostMatches('en.wikipedia.org', 'wikipedia.org')).toBe(true)
     expect(hostMatches('notwikipedia.org', 'wikipedia.org')).toBe(false)
-    expect(hostMatches('wikipedia.org.evil.com', 'wikipedia.org')).toBe(false)
+    expect(hostMatches('wikipedia.orgevil.com', 'wikipedia.org')).toBe(false)
+    // <site>.<anything> is deliberately treated as a library proxy of the site (see hostMatches).
+    expect(hostMatches('wikipedia.org.evil.com', 'wikipedia.org')).toBe(true)
   })
 
   it('matches Google and Scholar on country domains', () => {
@@ -70,6 +73,30 @@ describe('hostMatches', () => {
     expect(hostMatches('scholar.google.com.au', GOOGLE_SCHOLAR_HOST)).toBe(true)
     expect(hostMatches('google.evil.com', GOOGLE_HOST)).toBe(false)
     expect(hostMatches('www.google.com', GOOGLE_SCHOLAR_HOST)).toBe(false)
+  })
+
+  it.each([
+    ['www.sciencedirect.com.ezproxy.lib.edu', 'sciencedirect.com'],
+    ['sciencedirect.com.proxy.lib.edu', 'sciencedirect.com'],
+    ['www-sciencedirect-com.proxy.lib.edu', 'sciencedirect.com'],
+    ['www-scopus-com.proxy.lib.edu', 'scopus.com'],
+    ['www-webofknowledge-com.ezproxy.lib.edu', 'webofknowledge.com'],
+    ['scholar.google.com.ezproxy.x.edu', GOOGLE_SCHOLAR_HOST],
+    ['scholar-google-com.ezproxy.x.edu', GOOGLE_SCHOLAR_HOST],
+    ['www.google.co.uk.ezproxy.x.edu', GOOGLE_HOST]
+  ])('matches the library-proxy host %s', (hostname, host) => {
+    expect(hostMatches(hostname, host)).toBe(true)
+  })
+
+  it.each([
+    ['notsciencedirect.com.proxy.lib.edu', 'sciencedirect.com'],
+    ['sciencedirect.community.org', 'sciencedirect.com'],
+    ['sciencedirect.com', 'scopus.com'],
+    ['evil-sciencedirect-com.proxy.lib.edu', 'sciencedirect.com'],
+    ['proxy.lib.edu', 'scopus.com'],
+    ['scholar.google.evil.com', GOOGLE_SCHOLAR_HOST]
+  ])('does not match the lookalike %s', (hostname, host) => {
+    expect(hostMatches(hostname, host)).toBe(false)
   })
 
   it('checks the path prefix when a rule has one', () => {
