@@ -53,8 +53,8 @@ const SectionTally = ({
   const other = (tally && tally.other && tally.other.toLocaleString()) || 0
 
   const reportLink = `${sciteBaseUrl}/reports/${tally && tally.doi}?${queryString}`
-  const handleClick = () => {
-    redirectionHandler(reportLink)
+  const handleClick = (event) => {
+    redirectionHandler(reportLink, event)
   }
 
   const chartData = generateChartDataFromSectionTally(tally)

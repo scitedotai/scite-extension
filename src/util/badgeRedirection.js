@@ -1,3 +1,5 @@
+import { isTrustedEvent } from './events'
+
 const blockedDomains = [
   'reprintsdesk.com'
 ]
@@ -7,8 +9,14 @@ export const allowRedirection = () => {
   return !blockedDomains.some(domain => currentHost.endsWith(domain))
 }
 
-export const redirectionHandler = (url) => {
-  if (!allowRedirection()) {
+/**
+ * redirectionHandler opens a scite page in a new tab for a real user click.
+ *
+ * @param {string} url - page to open
+ * @param {Event|import('react').SyntheticEvent} event - the click that asked for it
+ */
+export const redirectionHandler = (url, event) => {
+  if (!isTrustedEvent(event) || !allowRedirection()) {
     return
   }
 

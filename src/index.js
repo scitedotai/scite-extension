@@ -356,8 +356,8 @@ async function popupDoi (doi) {
   render(
     (
       <HideableTally
-        hide={shouldHide} clickFn={() =>
-          setStorageItem({ hidePopup: !shouldHide })}
+        hide={shouldHide} clickFn={hidden =>
+          setStorageItem({ hidePopup: hidden })}
       >
         <TallyLoader doi={doi}>
           {({ tally, notices }) => (

@@ -91,9 +91,9 @@ const Tally = ({
   const retractionsCount = retractionNotices.length.toLocaleString() || 0
   const noticeCount = editorialNotices.length.toLocaleString() || 0
 
-  const handleClick = () => {
+  const handleClick = (event) => {
     const url = `${sciteBaseUrl}/reports/${tally && tally.doi}?${queryString}`
-    redirectionHandler(url)
+    redirectionHandler(url, event)
   }
 
   const Counters = () => (

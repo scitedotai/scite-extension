@@ -3,6 +3,7 @@ import React, { useState } from 'react'
 import styles from '../styles/HideableTally.css'
 import Icon from './Icon'
 import { singleLetterLogoUrl } from '../util/assets'
+import { isTrustedEvent } from '../util/events'
 
 const HideableTally = ({
   children,
@@ -11,9 +12,12 @@ const HideableTally = ({
 }) => {
   const [show, setShow] = useState(!hide)
 
-  const handleClick = () => {
+  const handleClick = (event) => {
+    if (!isTrustedEvent(event)) {
+      return
+    }
     setShow(!show)
-    clickFn()
+    clickFn(show)
   }
 
   return (

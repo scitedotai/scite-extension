@@ -152,9 +152,9 @@ const TooltipPopper = ({
 
   const [allowRedirect] = useState(() => allowRedirection())
 
-  const handleClickTooltip = () => {
+  const handleClickTooltip = (event) => {
     const url = `${sciteBaseUrl}/reports/${doi}`
-    redirectionHandler(url)
+    redirectionHandler(url, event)
   }
 
   return (
