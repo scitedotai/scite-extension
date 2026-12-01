@@ -5,7 +5,7 @@ import Count from './Count'
 
 import styles from '../styles/Tally.css'
 import { redirectionHandler } from '../util/badgeRedirection'
-import { logoUrl } from '../util/assets'
+import Logo from './Logo'
 
 const RETRACTED_LEMMAS = ['retract', 'withdraw', 'remove']
 
@@ -28,7 +28,7 @@ const retractionFilter = status => {
 }
 
 const isNonZero = ({ tally, notices, showCites }) => {
-  const hasNotices = !!notices?.length
+  const hasNotices = Array.isArray(notices) && notices.length > 0
   const hasCites = tally && (tally.total > 0 || tally.citingPublications > 0)
 
   if (!showCites) {
@@ -86,14 +86,15 @@ const Tally = ({
   const contrasting = (tally && tally.contradicting && tally.contradicting.toLocaleString()) || 0
   const mentioning = (tally && tally.mentioning && tally.mentioning.toLocaleString()) || 0
 
-  const retractionNotices = (notices && notices.length > 0 && notices.filter(retractionFilter)) || []
-  const editorialNotices = (notices && notices.length > 0 && notices.filter(noticesFilter)) || []
+  const noticeList = Array.isArray(notices) ? notices : []
+  const retractionNotices = noticeList.filter(retractionFilter)
+  const editorialNotices = noticeList.filter(noticesFilter)
   const retractionsCount = retractionNotices.length.toLocaleString() || 0
   const noticeCount = editorialNotices.length.toLocaleString() || 0
 
-  const handleClick = () => {
+  const handleClick = (event) => {
     const url = `${sciteBaseUrl}/reports/${tally && tally.doi}?${queryString}`
-    redirectionHandler(url)
+    redirectionHandler(url, event)
   }
 
   const Counters = () => (
@@ -120,11 +121,10 @@ const Tally = ({
   const TallyContent = () => (
     <>
       {(!horizontal && showLogo && !verticalCompact) && (
-        <img
+        <Logo
           className={classNames(styles.logo, {
             [styles.logoSmall]: small
           })}
-          src={logoUrl()}
           alt='Scite logo on extension'
         />
       )}

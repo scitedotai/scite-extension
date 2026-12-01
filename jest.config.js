@@ -6,7 +6,8 @@ module.exports = {
   clearMocks: true,
   coverageDirectory: 'coverage',
   moduleNameMapper: {
-    '\\.css$': 'identity-obj-proxy'
+    '\\.css$': 'identity-obj-proxy',
+    '\\.woff2$': '<rootDir>/config/jest/fontMock.js'
   },
   automock: false,
   setupFiles: [
