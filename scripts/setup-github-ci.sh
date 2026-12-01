@@ -83,19 +83,22 @@ reviewer_json() {  # <type> <id>
 }
 
 build_reviewers() {  # <expand-teams: true|false> <entry>...
-    local expand="$1" json="" entry id login
+    local expand="$1" json="" entry id login members
     shift
     for entry in "$@"; do
         if [[ "$entry" == team:* && "$expand" == true ]]; then
-            for login in $(gh api "orgs/${ORG}/teams/${entry#team:}/members" --paginate --jq '.[].login'); do
-                id=$(gh api "users/${login}" --jq .id)
+            # Capture first: a failed request must stop the script, not yield
+            # an empty loop and a silently partial reviewer list.
+            members=$(gh api "orgs/${ORG}/teams/${entry#team:}/members" --paginate --jq '.[].login') || return 1
+            for login in ${members}; do
+                id=$(gh api "users/${login}" --jq .id) || return 1
                 json="${json:+${json},}$(reviewer_json User "$id")"
             done
         elif [[ "$entry" == team:* ]]; then
-            id=$(gh api "orgs/${ORG}/teams/${entry#team:}" --jq .id)
+            id=$(gh api "orgs/${ORG}/teams/${entry#team:}" --jq .id) || return 1
             json="${json:+${json},}$(reviewer_json Team "$id")"
         else
-            id=$(gh api "users/${entry}" --jq .id)
+            id=$(gh api "users/${entry}" --jq .id) || return 1
             json="${json:+${json},}$(reviewer_json User "$id")"
         fi
     done
@@ -122,14 +125,16 @@ put_production() {  # <reviewers-json, may be empty>
 
 if [ -n "${PROD_REVIEWERS}" ]; then
     IFS=',' read -ra ENTRIES <<< "${PROD_REVIEWERS}"
-    REVIEWERS_JSON=$(build_reviewers false "${ENTRIES[@]}")
+    REVIEWERS_JSON=$(build_reviewers false "${ENTRIES[@]}") \
+        || { echo "Error: could not resolve the reviewers (user or team lookup failed)." >&2; exit 1; }
     if ! put_production "${REVIEWERS_JSON}" 2>/dev/null; then
         if [[ "${PROD_REVIEWERS}" != *team:* ]]; then
             echo "Error: GitHub rejected the reviewers (max 6, each with access to ${REPO})." >&2
             exit 1
         fi
         echo "  GitHub rejected the team as reviewer (no repo access?); using its members instead"
-        REVIEWERS_JSON=$(build_reviewers true "${ENTRIES[@]}")
+        REVIEWERS_JSON=$(build_reviewers true "${ENTRIES[@]}") \
+            || { echo "Error: could not list the team members; no reviewers were changed." >&2; exit 1; }
         COUNT=$(grep -o '"type"' <<< "${REVIEWERS_JSON}" | wc -l)
         if [ "${COUNT}" -gt 6 ]; then
             echo "Error: the team has ${COUNT} members but GitHub allows at most 6 reviewers." >&2
@@ -139,24 +144,40 @@ if [ -n "${PROD_REVIEWERS}" ]; then
         put_production "${REVIEWERS_JSON}"
     fi
 else
-    EXISTING=$(gh api "repos/${REPO}/environments/production" \
-        --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length' 2>/dev/null || echo 0)
-    if [ "${EXISTING}" = "0" ]; then
+    # The environment PUT replaces the whole configuration, so a PUT without
+    # "reviewers" would clear them: read the current ones and send them back.
+    CURRENT_JSON=$(gh api "repos/${REPO}/environments/production" \
+        --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]
+               | "{\"type\":\"\(.type)\",\"id\":\(.reviewer.id)}"] | join(",")')
+    if [ -z "${CURRENT_JSON}" ]; then
         echo "Error: 'production' has no required reviewers. Pass --prod-reviewers <user[,user,team:slug]>." >&2
         exit 1
     fi
     echo "  Keeping the existing reviewers on production"
-    put_production ""
+    put_production "${CURRENT_JSON}"
 fi
 echo "  Ensured environment: production (required reviewers, no self-review, tag-only deploys)"
 
+# Reconcile the deployment policies so that the only one left is the exact tag
+# policy badge-v*-prod: a leftover branch policy (or a branch policy with the
+# same name) would still let other refs deploy to production.
 POLICY_NAME="badge-v*-prod"
-if gh api "repos/${REPO}/environments/production/deployment-branch-policies" \
-        --jq '.branch_policies[].name' | grep -Fxq "${POLICY_NAME}"; then
+POLICIES_URL="repos/${REPO}/environments/production/deployment-branch-policies"
+POLICIES=$(gh api "${POLICIES_URL}" --paginate --jq '.branch_policies[] | "\(.id)\t\(.type)\t\(.name)"')
+HAVE_TAG_POLICY=false
+while IFS=$'\t' read -r pid ptype pname; do
+    [ -z "${pid}" ] && continue
+    if [ "${ptype}" = "tag" ] && [ "${pname}" = "${POLICY_NAME}" ]; then
+        HAVE_TAG_POLICY=true
+    else
+        gh api -X DELETE "${POLICIES_URL}/${pid}" --silent
+        echo "  Removed deployment policy: ${ptype} ${pname}"
+    fi
+done <<< "${POLICIES}"
+if [ "${HAVE_TAG_POLICY}" = true ]; then
     echo "  Deployment tag policy exists: ${POLICY_NAME}"
 else
-    gh api -X POST "repos/${REPO}/environments/production/deployment-branch-policies" \
-        -f name="${POLICY_NAME}" -f type=tag --silent
+    gh api -X POST "${POLICIES_URL}" -f name="${POLICY_NAME}" -f type=tag --silent
     echo "  Added deployment tag policy: ${POLICY_NAME}"
 fi
 

@@ -23,8 +23,9 @@
 # (and require reviewers on 'production'):
 #   bash scripts/setup-github-ci.sh --prod-reviewers <user[,user,team:slug]>
 #
-# If the old single role scite-extension-github-actions exists, delete it
-# after the cutover (it trusts both environments and can write to prod).
+# If the old single role scite-extension-github-actions exists, the script
+# warns at the end: delete it right away (it trusts both environments and can
+# write to prod; nothing depends on it).
 #
 set -euo pipefail
 
@@ -155,6 +156,19 @@ create_role "${STAGE_ROLE_NAME}" stage      scitewebassets-stage EE31527A00YNS
 create_role "${PROD_ROLE_NAME}"  production scitewebassets       ERIXC9NB9NEX7
 
 # -------------------------------------------------------------------
+# Old single role
+# -------------------------------------------------------------------
+# The previous version of this script created one role for both environments.
+# If it exists it is still a hole: it trusts stage and production and can write
+# the production bucket, and any workflow can put its ARN in role-to-assume.
+# Nothing uses it (CircleCI deploys with IAM user keys), so delete it now.
+OLD_ROLE_NAME="scite-extension-github-actions"
+OLD_ROLE_EXISTS=false
+if aws iam get-role --role-name "${OLD_ROLE_NAME}" &>/dev/null; then
+    OLD_ROLE_EXISTS=true
+fi
+
+# -------------------------------------------------------------------
 # Summary
 # -------------------------------------------------------------------
 echo "=== Done ==="
@@ -165,3 +179,13 @@ echo ""
 echo "The release-badge workflow reads the ARN from the AWS_ROLE_ARN variable of"
 echo "the job's environment. Set them (plus reviewers and secrets) with:"
 echo "  bash scripts/setup-github-ci.sh --prod-reviewers <user[,user,team:slug]>"
+
+if [ "${OLD_ROLE_EXISTS}" = true ]; then
+    echo ""
+    echo "!!! WARNING: the old role ${OLD_ROLE_NAME} still exists !!!"
+    echo "It trusts both environments and can write the production badge bucket."
+    echo "Delete it now (nothing depends on it):"
+    echo "  aws iam list-role-policies --role-name ${OLD_ROLE_NAME}"
+    echo "  aws iam delete-role-policy --role-name ${OLD_ROLE_NAME} --policy-name badge-deploy-workflow"
+    echo "  aws iam delete-role --role-name ${OLD_ROLE_NAME}"
+fi
