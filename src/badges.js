@@ -3,9 +3,26 @@ import queryString from 'query-string'
 import * as sciteBadge from './badge/main'
 import { matchReference } from './reference-matching'
 import { sliceIntoChunks } from './util'
+import { normalizeDOI } from './util/doi'
+import { GMAIL_HOST, GOOGLE_HOST, GOOGLE_SCHOLAR_HOST, siteMatches } from './util/hosts'
 
-function createBadge (doi) {
-  return `<div class="scite-badge scite-extension-badge" data-doi="${doi}" data-layout="horizontal" data-small="true" data-tooltip-placement="none" />`
+/**
+ * createBadge builds the placeholder element the badge renderer fills in.
+ *
+ * Built with DOM APIs rather than parsed from markup: the DOI comes from the host page
+ * (or the API) and must only ever land in an attribute value.
+ *
+ * @param {string} doi
+ * @returns {HTMLDivElement}
+ */
+export function createBadge (doi) {
+  const badge = document.createElement('div')
+  badge.className = 'scite-badge scite-extension-badge'
+  badge.dataset.doi = doi
+  badge.dataset.layout = 'horizontal'
+  badge.dataset.small = 'true'
+  badge.dataset.tooltipPlacement = 'none'
+  return badge
 }
 
 function removeElementsByQuery (query, parentEl = document) {
@@ -1104,7 +1121,7 @@ function findAPADOIs () {
 
 const BADGE_SITES = [
   {
-    name: 'wikipedia.org',
+    host: 'wikipedia.org',
     findDoiEls: findWikipediaDOIEls,
     position: 'afterend',
     style: `
@@ -1116,13 +1133,14 @@ const BADGE_SITES = [
 `
   },
   {
-    name: 'pubmed.ncbi.nlm.nih.gov',
+    host: 'pubmed.ncbi.nlm.nih.gov',
     findDoiEls: findPubMedDOIEls,
     position: 'beforeend',
     initFunc: addRefereshListener('.show-all')
   },
   {
-    name: 'ncbi.nlm.nih.gov/pmc',
+    host: 'ncbi.nlm.nih.gov',
+    pathPrefix: '/pmc',
     findDoiEls: findPubMedCentralDOIEls,
     position: 'beforeend',
     style: `
@@ -1136,36 +1154,36 @@ const BADGE_SITES = [
 `
   },
   {
-    name: 'sciencedirect.com',
+    host: 'sciencedirect.com',
     findDoiEls: findScienceDirectDOIs,
     position: 'beforeend'
   },
   {
-    name: 'elifesciences.org',
+    host: 'elifesciences.org',
     findDoiEls: findELifeSciencesDOIs,
     position: 'afterend',
     style: commonMinStyle
   },
   {
-    name: 'nature.com',
+    host: 'nature.com',
     findDoiEls: findNatureDOIs,
     position: 'beforeend',
     style: leftMarginStyle
   },
   {
-    name: 'scholar.google',
+    host: GOOGLE_SCHOLAR_HOST,
     findDoiEls: findGoogleScholarDOIs,
     position: 'beforeend',
     style: commonMinStyle
   },
   {
-    name: 'google',
+    host: GOOGLE_HOST,
     findDoiEls: findGoogleDOIs,
     position: 'beforeend',
     style: commonMinStyle
   },
   {
-    name: 'journals.plos.org',
+    host: 'journals.plos.org',
     findDoiEls: findPLOSDOIs,
     position: 'beforeend',
     style: `
@@ -1178,13 +1196,13 @@ const BADGE_SITES = [
 `
   },
   {
-    name: 'orcid.org',
+    host: 'orcid.org',
     findDoiEls: findORCIDDOIs,
     position: 'beforeend',
     style: commonMinStyle
   },
   {
-    name: 'pubs.acs.org',
+    host: 'pubs.acs.org',
     findDoiEls: findACSDOIs,
     position: 'beforeend',
     style: `
@@ -1198,31 +1216,31 @@ const BADGE_SITES = [
 `
   },
   {
-    name: 'springer.com',
+    host: 'springer.com',
     findDoiEls: findSpringerDOIs,
     position: 'afterend',
     style: leftMarginStyle
   },
   {
-    name: 'mdpi.com',
+    host: 'mdpi.com',
     findDoiEls: findMDPIDOIs,
     position: 'afterend',
     style: largeMarginMinStyle
   },
   {
-    name: 'journals.sagepub.com',
+    host: 'journals.sagepub.com',
     findDoiEls: findSageDOIs,
     position: 'afterend',
     style: largeMarginMinStyle
   },
   {
-    name: 'tandfonline.com',
+    host: 'tandfonline.com',
     findDoiEls: findTandFDOIs,
     position: 'beforeend',
     style: commonMinStyle
   },
   {
-    name: 'spiedigitallibrary.org',
+    host: 'spiedigitallibrary.org',
     findDoiEls: findSPIEDOIs,
     position: 'beforeend',
     style: `
@@ -1235,7 +1253,7 @@ const BADGE_SITES = [
 `
   },
   {
-    name: 'onlinelibrary.wiley.com',
+    host: 'onlinelibrary.wiley.com',
     findDoiEls: findWileyDOIs,
     position: 'beforeend',
     style: `
@@ -1249,88 +1267,88 @@ const BADGE_SITES = [
 `
   },
   {
-    name: 'karger.com',
+    host: 'karger.com',
     findDoiEls: findKargerDOIs,
     position: 'beforeend',
     style: commonStyle
   },
   {
-    name: 'biorxiv.org',
+    host: 'biorxiv.org',
     findDoiEls: findBioArxivDOIs,
     position: 'beforeend',
     style: xivStyle
   },
   {
-    name: 'medrxiv.org',
+    host: 'medrxiv.org',
     findDoiEls: findBioArxivDOIs,
     position: 'afterend',
     style: xivStyle
   },
   {
-    name: 'sciencemag.org',
+    host: 'sciencemag.org',
     findDoiEls: findScienceDOIs,
     position: 'afterend',
     style: xivStyle
   },
   {
-    name: 'webofknowledge',
+    host: 'webofknowledge.com',
     findDoiEls: findWebOfKnowledgeDOIs,
     position: 'afterend',
     style: commonStyle
   },
   {
-    name: 'scopus',
+    host: 'scopus.com',
     findDoiEls: findScopusDOIs,
     position: 'afterend',
     style: commonStyle
   },
   {
-    name: 'pnas.org',
+    host: 'pnas.org',
     findDoiEls: findPNASDOIs,
     position: 'afterend',
     style: commonStyle
   },
   {
-    name: 'europepmc.org',
+    host: 'europepmc.org',
     findDoiEls: findEuropePMCDOIs,
     position: 'afterend',
     initFunc: addRefereshListener('#free-full-text', 3000),
     style: commonStyle
   },
   {
-    name: 'connectedpapers.com',
+    host: 'connectedpapers.com',
     findDoiEls: findConnectedPapersDOIs,
     initFunc: addMutationAttributeListener(['.title_link']),
     position: 'afterend',
     style: commonOverlayStyle
   },
   {
-    name: 'peerj.com',
+    host: 'peerj.com',
     findDoiEls: findPeerJDOIs,
     position: 'afterend',
     style: commonOverlayStyle
   },
   {
-    name: 'clinicaltrials.gov',
+    host: 'clinicaltrials.gov',
     findDoiEls: findClinicalTrialsDOIs,
     position: 'afterend',
     style: commonOverlayStyle
   },
   {
-    name: 'researchgate.net',
+    host: 'researchgate.net',
     findDoiEls: findResearchGateDOIs,
     position: 'afterend',
     style: commonOverlayStyle
   },
   {
-    name: 'lens.org',
+    host: 'lens.org',
     findDoiEls: findLensDOIs,
     position: 'beforeend',
     initFunc: addRefereshListener('a', 1000),
     style: commonOverlayStyle
   },
   {
-    name: 'biomedcentral.com',
+    host: 'biomedcentral.com',
     findDoiEls: findBMCDOIs,
     position: 'beforeend',
     style: `
@@ -1343,7 +1361,7 @@ const BADGE_SITES = [
 `
   },
   {
-    name: 'scielo.org',
+    host: 'scielo.org',
     findDoiEls: findScieloDOIs,
     position: 'afterend',
     style: `
@@ -1355,7 +1373,7 @@ const BADGE_SITES = [
 `
   },
   {
-    name: 'apa.org',
+    host: 'apa.org',
     findDoiEls: findAPADOIs,
     position: 'afterend',
     style: largeMarginMinStyle
@@ -1367,14 +1385,14 @@ const BADGE_SITES = [
 // so we can remain general to other paths
 // and subdomains on the same domain.
 const NON_BADGE_SITES = [
-  'mail.google'
+  { host: GMAIL_HOST }
 ]
 
 let initFuncSet = false
 export default async function insertBadges () {
   // because we are asyncly calling functions we must lock this function to avoid multiple overlapping calls.
-  const badgeSite = BADGE_SITES.find(site => window.location.href.includes(site.name))
-  const nonBadgeSite = NON_BADGE_SITES.find(site => window.location.href.includes(site))
+  const badgeSite = BADGE_SITES.find(site => siteMatches(site))
+  const nonBadgeSite = NON_BADGE_SITES.find(site => siteMatches(site))
   if (!badgeSite || nonBadgeSite) {
     return
   }
@@ -1392,8 +1410,11 @@ export default async function insertBadges () {
   const badges = []
   for (const el of els) {
     if (el.doi) {
-      badges.push(el)
-    } else {
+      const doi = normalizeDOI(el.doi)
+      if (doi) {
+        badges.push({ ...el, doi })
+      }
+    } else if (el.reference) {
       refsToResolve.push(el)
     }
   }
@@ -1405,18 +1426,16 @@ export default async function insertBadges () {
   for (const batch of jobs) {
     await Promise.all(batch.map(async el => {
       const result = await matchReference(el.reference)
-      if (result?.matched && result?.doi) {
-        badges.push({
-          ...el,
-          doi: result.doi
-        })
+      const doi = result?.matched && normalizeDOI(result.doi)
+      if (doi) {
+        badges.push({ ...el, doi })
       }
     }))
   }
 
   removeElementsByQuery('.scite-extension-badge')
   for (const badge of badges) {
-    badge.citeEl.insertAdjacentHTML(badgeSite.position, createBadge(badge.doi.toLowerCase()?.trim()))
+    badge.citeEl.insertAdjacentElement(badgeSite.position, createBadge(badge.doi))
   }
 
   const range = document.createRange()

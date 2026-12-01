@@ -15,6 +15,7 @@ import insertBadges from './badges'
 import { matchReference } from './reference-matching'
 import { parsePDFForTitleandAuthor } from './pdf'
 import { injectFontFaces } from './util/fonts'
+import { GOOGLE_HOST, hostMatches, siteMatches } from './util/hosts'
 
 /* global chrome, browser:true */
 if (typeof chrome !== 'undefined' && chrome) {
@@ -62,9 +63,8 @@ const SCITE_HOSTS = [
 
 const DONT_POPUP_HOSTS = [
   'wikipedia.org',
-  'scholar.google.com',
-  'google',
-  'connectedpapers',
+  GOOGLE_HOST,
+  'connectedpapers.com',
   'clinicaltrials.gov'
 ]
 
@@ -389,16 +389,14 @@ async function main () {
   }
   await insertBadges()
 
-  for (const site of DONT_POPUP_HOSTS) {
-    // Incase the host has a sub domain like en.wikipedia or fr.wikipedia
-    // we check a lesser substring with includes.
-    if (window.location.href.includes(site)) {
-      return
-    }
+  // Matched on the hostname (subdomains included, e.g. en.wikipedia.org), never the
+  // whole URL, so a query string or fragment can't change whether the popup shows.
+  if (DONT_POPUP_HOSTS.some(host => hostMatches(myHost, host))) {
+    return
   }
 
   for (const site of RESTRICTED_PATH_POPUP_HOSTS) {
-    if (window.location.href.includes(site.host) && !site.restrictedPaths.some(path => window.location.pathname.includes(path))) {
+    if (siteMatches(site) && !site.restrictedPaths.some(path => window.location.pathname.includes(path))) {
       return
     }
   }
