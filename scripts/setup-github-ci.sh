@@ -12,12 +12,15 @@
 #
 #   --prod-reviewers is required the first time (a -prod tag rewrites
 #   cdn.scite.ai for every embedder, so it needs a human approval). Entries
-#   are GitHub logins, or team:<slug> for a team of the scitedotai org. On
-#   later runs it can be omitted if 'production' already has reviewers.
+#   are GitHub logins, or team:<slug> for a team of the scitedotai org (e.g.
+#   team:engineering). If GitHub rejects the team (it needs repo access), its
+#   members are added as individual reviewers instead (GitHub allows 6 max).
+#   On later runs it can be omitted if 'production' already has reviewers.
 #
 # What this does (idempotent, safe to re-run):
 #   1. Creates the deployment environments: production, stage. 'production'
-#      gets required reviewers and only deploys from badge-v*-prod tags.
+#      gets required reviewers (no self-review) and only deploys from
+#      badge-v*-prod tags.
 #   2. Sets AWS_ROLE_ARN as a variable of each environment (stage role for
 #      'stage', prod role for 'production') and removes the repo-level one
 #   3. Sets missing secrets (MS_TEAMS_WEBHOOK_URL); existing secrets are left
@@ -72,20 +75,69 @@ echo "--- Step 1: Environments ---"
 gh api -X PUT "repos/${REPO}/environments/stage" --silent
 echo "  Ensured environment: stage"
 
-# Reviewers: resolve logins / team slugs to the ids the API wants
-REVIEWERS_JSON=""
-if [ -n "${PROD_REVIEWERS}" ]; then
-    IFS=',' read -ra ENTRIES <<< "${PROD_REVIEWERS}"
-    for entry in "${ENTRIES[@]}"; do
-        if [[ "$entry" == team:* ]]; then
+# Reviewers: resolve logins / team slugs to the ids the API wants.
+# GitHub accepts at most 6 reviewers, and a team only if it has access to the
+# repo; if the team is rejected we retry with the team's individual members.
+reviewer_json() {  # <type> <id>
+    printf '{"type":"%s","id":%s}' "$1" "$2"
+}
+
+build_reviewers() {  # <expand-teams: true|false> <entry>...
+    local expand="$1" json="" entry id login
+    shift
+    for entry in "$@"; do
+        if [[ "$entry" == team:* && "$expand" == true ]]; then
+            for login in $(gh api "orgs/${ORG}/teams/${entry#team:}/members" --paginate --jq '.[].login'); do
+                id=$(gh api "users/${login}" --jq .id)
+                json="${json:+${json},}$(reviewer_json User "$id")"
+            done
+        elif [[ "$entry" == team:* ]]; then
             id=$(gh api "orgs/${ORG}/teams/${entry#team:}" --jq .id)
-            type=Team
+            json="${json:+${json},}$(reviewer_json Team "$id")"
         else
             id=$(gh api "users/${entry}" --jq .id)
-            type=User
+            json="${json:+${json},}$(reviewer_json User "$id")"
         fi
-        REVIEWERS_JSON="${REVIEWERS_JSON:+${REVIEWERS_JSON},}{\"type\":\"${type}\",\"id\":${id}}"
     done
+    printf '%s' "$json"
+}
+
+# production: required reviewers (the person who pushed the tag cannot approve
+# their own deployment) + deploys only from badge-v*-prod tags.
+# can_admins_bypass is left at GitHub's default (true), so repo admins can
+# still bypass these rules.
+# (stage stays open: pushes of non-prod refs and dry runs from branches use it,
+# and its role can only reach the stage bucket.)
+POLICY_JSON='"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}'
+
+put_production() {  # <reviewers-json, may be empty>
+    local body
+    if [ -n "$1" ]; then
+        body="{\"reviewers\":[$1],\"prevent_self_review\":true,${POLICY_JSON}}"
+    else
+        body="{\"prevent_self_review\":true,${POLICY_JSON}}"
+    fi
+    printf '%s' "${body}" | gh api -X PUT "repos/${REPO}/environments/production" --input - --silent
+}
+
+if [ -n "${PROD_REVIEWERS}" ]; then
+    IFS=',' read -ra ENTRIES <<< "${PROD_REVIEWERS}"
+    REVIEWERS_JSON=$(build_reviewers false "${ENTRIES[@]}")
+    if ! put_production "${REVIEWERS_JSON}" 2>/dev/null; then
+        if [[ "${PROD_REVIEWERS}" != *team:* ]]; then
+            echo "Error: GitHub rejected the reviewers (max 6, each with access to ${REPO})." >&2
+            exit 1
+        fi
+        echo "  GitHub rejected the team as reviewer (no repo access?); using its members instead"
+        REVIEWERS_JSON=$(build_reviewers true "${ENTRIES[@]}")
+        COUNT=$(grep -o '"type"' <<< "${REVIEWERS_JSON}" | wc -l)
+        if [ "${COUNT}" -gt 6 ]; then
+            echo "Error: the team has ${COUNT} members but GitHub allows at most 6 reviewers." >&2
+            echo "       Pass an explicit list: --prod-reviewers user1,user2,..." >&2
+            exit 1
+        fi
+        put_production "${REVIEWERS_JSON}"
+    fi
 else
     EXISTING=$(gh api "repos/${REPO}/environments/production" \
         --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length' 2>/dev/null || echo 0)
@@ -94,19 +146,9 @@ else
         exit 1
     fi
     echo "  Keeping the existing reviewers on production"
+    put_production ""
 fi
-
-# production: required reviewers + deploys only from badge-v*-prod tags.
-# (stage stays open: pushes of non-prod refs and dry runs from branches use it,
-# and its role can only reach the stage bucket.)
-POLICY_JSON='"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}'
-if [ -n "${REVIEWERS_JSON}" ]; then
-    BODY="{\"reviewers\":[${REVIEWERS_JSON}],${POLICY_JSON}}"
-else
-    BODY="{${POLICY_JSON}}"
-fi
-printf '%s' "${BODY}" | gh api -X PUT "repos/${REPO}/environments/production" --input - --silent
-echo "  Ensured environment: production (required reviewers, custom deployment policy)"
+echo "  Ensured environment: production (required reviewers, no self-review, tag-only deploys)"
 
 POLICY_NAME="badge-v*-prod"
 if gh api "repos/${REPO}/environments/production/deployment-branch-policies" \
