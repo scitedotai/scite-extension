@@ -10,6 +10,8 @@ const BATCH_SIZE = 500
 
 const HOST_NAME = window.location.hostname
 
+const hasOwn = (map, key) => Object.prototype.hasOwnProperty.call(map, key)
+
 export function getConfig (el) {
   const data = el.dataset
   const config = {}
@@ -136,6 +138,9 @@ function getTallyAndSectionTallyDOIs (badgesToLoad) {
   const sectionTallyDOIs = []
   for (const badge of badgesToLoad) {
     const doi = getDOI(badge)
+    if (!doi) {
+      continue
+    }
     if (isRegularTally(badge)) {
       tallyDOIs.push(doi)
     }
@@ -156,8 +161,8 @@ function getDOI (el) {
 
   if (data.doi && /^meta:/.test(data.doi)) {
     const metaName = data.doi.split('meta:').join('')
-    const selector = `meta[name='${metaName}']`
-    const meta = document.querySelector(selector)
+    // Compare the name literally rather than building a selector from page-supplied text.
+    const meta = [...document.querySelectorAll('meta[name]')].find(m => m.getAttribute('name') === metaName)
 
     if (meta) {
       doi = meta.getAttribute('content')
@@ -308,11 +313,22 @@ export function insertBadge (el, tally, notices, sectionTally) {
 
 /**
  * If the user cannot insert a div with config/class
- * we want, insert the wrapper ourselves as an escape hatch */
+ * we want, insert the wrapper ourselves as an escape hatch.
+ * Returns the wrapper, or null when data-target-el is missing, invalid or matches nothing. */
 export function insertBadgeWrapper (configEl) {
   const { targetEl, insertBefore } = getConfig(configEl)
 
-  const el = document.querySelector(targetEl)
+  let el = null
+  try {
+    el = targetEl ? document.querySelector(targetEl) : null
+  } catch (_) {
+    // invalid selector: treated the same as one that matches nothing
+  }
+  if (!el || (insertBefore && !el.parentNode)) {
+    console.warn('Scite badge: could not find element to insert badge wrapper into')
+    return null
+  }
+
   const badgeWrapper = document.createElement('div')
   badgeWrapper.className = 'scite-badge'
 
@@ -322,10 +338,6 @@ export function insertBadgeWrapper (configEl) {
   const configKeys = Object.keys(configEl.dataset)
   for (const key of configKeys) {
     badgeWrapper.dataset[key] = configEl.dataset[key]
-  }
-
-  if (!el) {
-    console.warn('Scite badge: could not find element to insert badge wrapper into')
   }
 
   if (insertBefore) {
@@ -354,8 +366,13 @@ export async function insertBadges ({ forceReload } = {}) {
       continue
     }
 
-    insertBadgeWrapper(el)
-    el.dataset.injected = 'true'
+    try {
+      if (insertBadgeWrapper(el)) {
+        el.dataset.injected = 'true'
+      }
+    } catch (e) {
+      console.warn('Scite badge: could not insert badge wrapper', e)
+    }
   }
 
   const badges = document.querySelectorAll('.scite-badge')
@@ -387,7 +404,14 @@ export async function insertBadges ({ forceReload } = {}) {
     const currentTallyDOIs = tallyDOIs.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE)
     const currentSectionTallyDOIs = sectionTallyDOIs.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE)
 
-    const [{ tallies }, { notices }, { tallies: sectionTallies }] = await Promise.all([fetchTallies(currentTallyDOIs), fetchNotices(currentTallyDOIs), fetchSectionTallies(currentSectionTallyDOIs)])
+    const [tallyResponse, noticeResponse, sectionTallyResponse] = await Promise.all([
+      fetchTallies(currentTallyDOIs),
+      fetchNotices(currentTallyDOIs),
+      fetchSectionTallies(currentSectionTallyDOIs)
+    ])
+    const tallies = tallyResponse?.tallies || {}
+    const notices = noticeResponse?.notices || {}
+    const sectionTallies = sectionTallyResponse?.tallies || {}
 
     doiTallyMap = {
       ...doiTallyMap,
@@ -403,14 +427,17 @@ export async function insertBadges ({ forceReload } = {}) {
     }
 
     for (const badge of badgesToLoad) {
-      const doi = getDOI(badge)
-      if ((doi in doiTallyMap) || (doi in doiSectionTallyMap)) {
-        const tally = doi in doiTallyMap ? doiTallyMap[doi] : { total: 0, citingPublications: 0 }
-        const noticeTally = doi in doiTallyMap ? notices[doi] : {}
-        const sectionTally = doi in doiSectionTallyMap ? doiSectionTallyMap[doi] : {}
+      // One malformed badge must not stop the rest of the page's badges from rendering.
+      try {
+        const doi = getDOI(badge)
+        const hasTally = hasOwn(doiTallyMap, doi)
+        const hasSectionTally = hasOwn(doiSectionTallyMap, doi)
+        const tally = hasTally ? doiTallyMap[doi] : { total: 0, citingPublications: 0 }
+        const noticeTally = hasTally && hasOwn(doiNoticeMap, doi) ? doiNoticeMap[doi] : []
+        const sectionTally = hasSectionTally ? doiSectionTallyMap[doi] : {}
         insertBadge(badge, tally, noticeTally, sectionTally)
-      } else {
-        insertBadge(badge, { total: 0, citingPublications: 0 }, {}, {})
+      } catch (e) {
+        console.warn('Scite badge: could not render badge', e)
       }
 
       badge.dataset.fetched = 'true'

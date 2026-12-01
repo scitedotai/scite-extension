@@ -1435,13 +1435,17 @@ export default async function insertBadges () {
 
   removeElementsByQuery('.scite-extension-badge')
   for (const badge of badges) {
-    badge.citeEl.insertAdjacentElement(badgeSite.position, createBadge(badge.doi))
+    try {
+      badge.citeEl.insertAdjacentElement(badgeSite.position, createBadge(badge.doi))
+    } catch (e) {
+      console.warn('Scite extension: could not insert badge', e)
+    }
   }
 
   const range = document.createRange()
   range.setStart(document.documentElement, 0)
 
-  sciteBadge.insertBadges()
+  sciteBadge.insertBadges().catch(e => console.warn('Scite extension: could not render badges', e))
 
   if (badgeSite.style) {
     document.documentElement.appendChild(

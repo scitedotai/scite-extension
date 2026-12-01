@@ -110,3 +110,57 @@ describe('main', () => {
     }, 1000)
   })
 })
+
+describe('insertBadges isolates malformed elements', () => {
+  const okTally = { doi: '10.1234/ok', total: 4, citingPublications: 4, supporting: 1, mentioning: 2, contradicting: 1 }
+
+  beforeEach(() => {
+    fetch.resetMocks()
+    fetch.mockResponse(async req => {
+      if (req.url.endsWith('/tallies')) {
+        return JSON.stringify({ tallies: { '10.1234/ok': okTally } })
+      }
+      return { status: 404, body: '' }
+    })
+  })
+
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('renders the valid badges after a bad config and bad badges', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    document.body.innerHTML = `
+      <div class="scite-badge-config" data-doi="10.1234/ok"></div>
+      <div class="scite-badge-config" data-target-el="][" data-doi="10.1234/ok"></div>
+      <div class="scite-badge-config" data-target-el=".nowhere" data-doi="10.1234/ok"></div>
+      <div class="scite-badge" data-doi="meta:a'] , x[y"></div>
+      <div class="scite-badge" data-doi="constructor"></div>
+      <div class="scite-badge" data-doi="__proto__"></div>
+      <div class="scite-badge" id="valid-1" data-doi="10.1234/ok"></div>
+      <div class="scite-badge" id="valid-2" data-doi="10.1234/OK"></div>
+    `
+
+    await expect(main.insertBadges()).resolves.toBeDefined()
+
+    for (const id of ['valid-1', 'valid-2']) {
+      const badge = document.getElementById(id)
+      expect(badge.dataset.fetched).toBe('true')
+      expect(badge.querySelector('.scite-tally')).not.toBeNull()
+    }
+    expect(document.querySelectorAll('.scite-badge-config[data-injected="true"]')).toHaveLength(0)
+    console.warn.mockRestore()
+  })
+
+  it('matches a meta: DOI by literal name', () => {
+    const meta = document.createElement('meta')
+    meta.name = "odd'name]"
+    meta.content = '10.1234/meta'
+    document.head.appendChild(meta)
+
+    const el = document.createElement('div')
+    el.dataset.doi = "meta:odd'name]"
+    expect(main.getConfig(el).doi).toBe('10.1234/meta')
+    meta.remove()
+  })
+})
