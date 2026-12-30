@@ -279,8 +279,8 @@ async function findDoiFromPDF () {
       return titleAndAuthor.doi
     }
     if (titleAndAuthor.title) {
-      const { doi } = await matchReference(titleAndAuthor)
-      return doi
+      const match = await matchReference(titleAndAuthor)
+      return match?.doi
     }
   }
 }
